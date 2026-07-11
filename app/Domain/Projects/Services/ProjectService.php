@@ -7,8 +7,8 @@ namespace App\Domain\Projects\Services;
 use App\Contracts\Repositories\ProjectRepositoryInterface;
 use App\Domain\Projects\DTOs\CreateProjectDTO;
 use App\Domain\Projects\DTOs\UpdateProjectDTO;
-use App\Domain\Projects\Exceptions\PlanLimitReachedException;
-use App\Domain\Projects\Exceptions\ProjectNotEditableException;
+use App\Exceptions\PlanLimitReachedException;
+use App\Exceptions\ProjectNotEditableException;
 use App\Domain\Projects\Events\ProjectArchived;
 use App\Domain\Projects\Events\ProjectCreated;
 use App\Enums\ProjectStatus;
@@ -102,6 +102,19 @@ final class ProjectService
         return $project;
     }
 
+    public function delete(Project $project): void
+    {
+        if ($project->status !== ProjectStatus::Archived->value) {
+            throw new ProjectNotEditableException(
+                'Solo los proyectos archivados pueden eliminarse.'
+            );
+        }
+
+        DB::transaction(function() use ($project) {
+            return $this->projects->delete($project);
+        });
+    }
+
     // ─── Métodos privados (reglas internas) ──────────────────────────
 
     private function ensureTeamCanCreateProject(Team $team): void
@@ -115,6 +128,19 @@ final class ProjectService
                 'Actualiza tu plan para crear más.'
             );
         }
+    }
+
+    private function resolveUniqueSlug(string $baseSlug, int $teamId): string
+    {
+        $slug    = $baseSlug;
+        $counter = 1;
+
+        while ($this->projects->existsBySlugInTeam($slug, $teamId)) {
+            $slug = "{$baseSlug}-{$counter}";
+            $counter++;
+        }
+
+        return $slug;
     }
 
 }
