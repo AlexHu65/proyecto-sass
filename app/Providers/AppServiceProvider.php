@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -26,6 +29,39 @@ class AppServiceProvider extends ServiceProvider
         $this->configureModels();
         $this->configureApiResponses();
         $this->configureQueryLogging();
+
+        // ── Macro en Query Builder ─────────────────────────────────────
+        // Agrega whereBelongsToTeam() disponible en TODOS los modelos
+        // Uso: Project::query()->whereBelongsToTeam($teamId)->get()
+
+        Builder::macro('whereBelongsToTeam', function (int $teamId): Builder {
+            /** @var Builder $this */
+            return $this->where("{$this->getModel()->getTable()}.team_id", $teamId);
+        });
+
+        // ── Macro en Collection ────────────────────────────────────────
+        // Convierte una colección a formato para selects de frontend
+        // Uso: $projects->toSelectOptions()
+
+        Collection::macro('toSelectOptions', function (
+            string $labelKey = 'name',
+            string $valueKey = 'id',
+        ): Collection {
+            /** @var Collection $this */
+            return $this->map(fn($item) => [
+                'label' => data_get($item, $labelKey),
+                'value' => data_get($item, $valueKey),
+            ]);
+        });
+
+        // ── Macro en Request ───────────────────────────────────────────
+        // Obtiene el team actual desde la request autenticada
+        // Uso: $request->currentTeam()
+
+        Request::macro('currentTeam', function () {
+            /** @var Request $this */
+            return $this->user()?->currentTeam;
+        });
     }
 
     private function configureModels(): void
